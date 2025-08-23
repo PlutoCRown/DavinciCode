@@ -15,7 +15,7 @@ const run = async () => {
   游戏.下一步();
   console.log(游戏.toString());
   if (!游戏.isEnd) {
-    // await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     setTimeout(run);
   }
 };

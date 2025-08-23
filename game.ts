@@ -42,7 +42,7 @@ export class 达芬奇密码 {
     // 如果游戏已结束，则直接返回
     if (this.isEnd) return;
     this.turn++;
-    console.log("现在是第", this.turn, "回合");
+    console.log("♻️ 现在是第", this.turn, "回合");
     // 当前行动玩家对当前被指控玩家进行指控
     const 指控牌 = this.当前行动玩家.决策指控(this.当前被指控玩家);
     // 检查指控是否正确
@@ -59,6 +59,7 @@ export class 达芬奇密码 {
       const 牌 = this.当前行动玩家.揭露手牌(目标位置);
       // 公开被揭露的牌
       this.公布公开牌消息(this.当前行动玩家, 牌);
+      this.公布否认消息(this.当前被指控玩家, 指控牌);
     }
 
     // 检查是否只剩一个或更少的存活玩家
@@ -93,6 +94,13 @@ export class 达芬奇密码 {
     this.players.forEach((player) => {
       if (player !== 玩家) {
         player.得知公开牌消息(玩家, 公开牌);
+      }
+    });
+  }
+  公布否认消息(玩家: Player, 否认牌: 手牌) {
+    this.players.forEach((player) => {
+      if (player !== 玩家) {
+        player.得知否认牌消息(玩家, 否认牌);
       }
     });
   }
