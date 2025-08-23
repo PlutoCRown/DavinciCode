@@ -1,7 +1,7 @@
 {
     "configurations": [
     {
-        "command": "ts-node ./index.ts",
+        "command": "ts-node ./core/index.ts",
         "name": "怎么回事呢",
         "request": "launch",
         "type": "node-terminal"

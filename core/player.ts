@@ -1,4 +1,4 @@
-import { Card, cards, 手牌, 概率手牌 } from "./card";
+import { Card, 手牌, 概率手牌 } from "./card";
 import { 分配卡数量 } from "./game";
 import Random from "./random";
 
@@ -44,14 +44,15 @@ export class Player {
     const 猜测对象 = this.其他对家.get(下家.id)!;
     // TODO: 现在先对下家刷数据即可，后续可以应该每回合对每家刷，因为把某个数据刷少了也能同步猜出其他家的牌
     猜测对象.排除策略_框定大小范围();
-    const 牌 = 猜测对象.最可能;
-    console.log(`${this.name} 正在行动，他认为 ${下家.name} 的牌可能如下: `);
+    const 牌 = 猜测对象.最有可能的牌;
+    console.log(`${this.name} 认为 ${下家.name} 的牌可能如下: `);
     猜测对象.在我想象中的牌.forEach((c) => {
       const a = [...c.概率集合];
       console.log(
-        `第${c.位置}张 ${c.isWhite ? "白" : "黑"}牌 可能是: ${
-          c.公开 ? "已经公开了" : a.map((i) => i.toString().slice(1)).join(", ")
-        }`
+        `\t第${c.位置}张 ${c.isWhite ? "白" : "黑"}牌`,
+        c.公开
+          ? `已经公开为 ` + c.已知内容
+          : `可能是: ${a.map((i) => i.toString().slice(1)).join(", ")}`
       );
     });
     // FIXME: ai部分
@@ -77,7 +78,7 @@ export class Player {
   }
   揭露手牌(位置: number) {
     console.log(
-      `${this.name} 翻开了第 ${位置} 张手牌，牌面是 ${this.我的手牌[位置].内容}。\n`
+      `${this.name} 翻开了第 ${位置} 张手牌，牌面是 ${this.我的手牌[位置].内容} 。\n`
     );
     this.我的手牌[位置].公开 = true;
     return this.我的手牌[位置];
@@ -132,7 +133,7 @@ class Partner {
       if (!看到的牌背) return;
       每张牌.isWhite = 看到的牌背.isWhite;
       // 过滤这种颜色的牌
-      cards
+      Card.全部牌组
         .filter((c) => c.isWhite != 看到的牌背.isWhite)
         .forEach((c) => 每张牌.排除可能性(c, "看牌背颜色就知道了"));
     });
@@ -147,23 +148,23 @@ class Partner {
     // 5: 不可能是0,1,2,3 任何可能
 
     const 白色牌 = this.在我想象中的牌.filter((card) => card.isWhite);
-    const 存在的白色牌 = cards
-      .filter((i) => i.isWhite && i.value !== "-")
-      .toSorted((a, b) => Number(a) - Number(b));
+    const 所有的白色牌 = Card.白色数字牌组.toSorted(
+      (a, b) => Number(a) - Number(b)
+    );
     const 黑色牌 = this.在我想象中的牌.filter((card) => !card.isWhite);
-    const 存在的黑色牌 = cards
-      .filter((i) => !i.isWhite && i.value !== "-")
-      .toSorted((a, b) => Number(a) - Number(b));
+    const 所有的黑色牌 = Card.黑色数字牌组.toSorted(
+      (a, b) => Number(a) - Number(b)
+    );
     // 正向排除
     for (let i = 2; i < 白色牌.length; i++) {
-      存在的白色牌
+      所有的白色牌
         .slice(0, i - 1)
         .forEach((这个可能) =>
           白色牌[i].排除可能性(这个可能, "排除策略_位置本身")
         );
     }
     for (let i = 2; i < 黑色牌.length; i++) {
-      存在的黑色牌
+      所有的黑色牌
         .slice(0, i - 1)
         .forEach((这个可能) =>
           黑色牌[i].排除可能性(这个可能, "排除策略_位置本身")
@@ -173,8 +174,8 @@ class Partner {
     let iter = 0;
     for (let i = 白色牌.length - 3; i >= 0; i--) {
       iter++;
-      存在的白色牌
-        .slice(存在的白色牌.length - iter, 存在的白色牌.length)
+      所有的白色牌
+        .slice(所有的白色牌.length - iter, 所有的白色牌.length)
         .forEach((这个可能) =>
           白色牌[i].排除可能性(这个可能, "排除策略_位置本身")
         );
@@ -182,8 +183,8 @@ class Partner {
     iter = 0;
     for (let i = 黑色牌.length - 3; i >= 0; i--) {
       iter++;
-      存在的黑色牌
-        .slice(存在的黑色牌.length - iter, 存在的黑色牌.length)
+      所有的黑色牌
+        .slice(所有的黑色牌.length - iter, 所有的黑色牌.length)
         .forEach((这个可能) =>
           黑色牌[i].排除可能性(这个可能, "排除策略_位置本身")
         );
@@ -270,21 +271,19 @@ class Partner {
       const 最大的可能 = 这张牌.getSidePropCard(true);
       this.在我想象中的牌.forEach((其他牌, 其他牌位置) => {
         if (其他牌位置 < 位置 && 最大的可能) {
-          const a = cards.filter((i) => Card.左比右大(i, 最大的可能));
+          const a = Card.全部牌组.filter((i) => Card.左比右大(i, 最大的可能));
           a.forEach((i) =>
             其他牌.排除可能性(
               i,
-              "后面的牌最大的情况下都比这个值小，" +
-                `第${位置}个最大${最大的可能}了，这张肯定不可能是${a}`
+              `后面第${位置}个最大都是${最大的可能}了，这张肯定不可能小到这种值 ${a}`
             )
           );
         } else if (其他牌位置 > 位置 && 最小的可能) {
-          const a = cards.filter((i) => Card.左比右小(i, 最小的可能));
+          const a = Card.全部牌组.filter((i) => Card.左比右小(i, 最小的可能));
           a.forEach((i) =>
             其他牌.排除可能性(
               i,
-              "前面的牌最小的情况都比这个值大 " +
-                `第${位置}个最小都是${最小的可能}了，这张肯定不可能是${a}`
+              `前面第${位置}个最小都是${最小的可能}了，这张肯定不可能大到这种值 ${a}`
             )
           );
         }
@@ -299,9 +298,9 @@ class Partner {
   排除策略_不可信的_当前玩家发生指控() {
     // 假如当前玩家指控了某家，那他自己肯定没有这张牌（除非他忽悠你）
   }
-  get 最可能() {
+  get 最有可能的牌() {
     const sorted = this.在我想象中的牌
-      .filter((概率手牌) => !概率手牌.公开)
+      .filter((i) => !i.公开)
       .sort((a, b) => a.可能性 - b.可能性);
     return sorted[0];
   }

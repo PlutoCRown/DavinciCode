@@ -7,6 +7,26 @@ export class Card {
     this.isWhite = isWhite;
     this.value = value;
   }
+  static 白色万能牌 = new Card(true, "-");
+  static 黑色万能牌 = new Card(true, "-");
+  static 白色数字牌组 = new Array(12)
+    .fill(0)
+    .map((_, i) => new Card(true, String(i)));
+  static 黑色数字牌组 = new Array(12)
+    .fill(0)
+    .map((_, i) => new Card(false, String(i)));
+  static 全部牌组 = [
+    Card.白色万能牌,
+    Card.黑色万能牌,
+    ...Card.白色数字牌组,
+    ...Card.黑色数字牌组,
+  ];
+  static is白牌(card: Card) {
+    return card.isWhite;
+  }
+  static is黑牌(card: Card) {
+    return !card.isWhite;
+  }
 
   static sort(cards: Card[]) {
     // FIXME: ai部分
@@ -28,16 +48,6 @@ export class Card {
     return 按顺序的牌.map((card, index) => new 手牌(card, index));
   }
 
-  static 生成卡组() {
-    const cards: Card[] = [new Card(true, "-"), new Card(false, "-")];
-
-    new Array(12).fill(0).forEach((_, i) => {
-      cards.push(new Card(true, String(i)));
-      cards.push(new Card(false, String(i)));
-    });
-    return cards;
-  }
-
   static 左比右小(左: Card, 右: Card) {
     if (左.value === "-" && 右.value !== "-") return false; // 有-无法判断
     if (Number(左.value) < Number(右.value)) return true; // 小的比大的小
@@ -49,12 +59,12 @@ export class Card {
     if (Number(左.value) == Number(右.value)) return !左.isWhite && 右.isWhite;
   }
   toString() {
+    // 这俩玩意在终端里看不清。。。
+    // const content = this.isWhite ? "⬜" : "⬛";
     const content = this.isWhite ? "白" : "黑";
     return `${content}${this.value}`;
   }
 }
-
-export const cards = Card.生成卡组();
 
 export class 手牌 {
   位置 = -1;
@@ -80,7 +90,7 @@ export class 概率手牌 {
   constructor(位置: number, dd) {
     this.debug = dd;
     this.位置 = 位置;
-    this.概率集合 = new Set<Card>(cards);
+    this.概率集合 = new Set<Card>(Card.全部牌组);
   }
 
   排除可能性(牌: Card, reason: string) {
@@ -112,9 +122,7 @@ export class 概率手牌 {
   // 获取当前概率集的边界信息
   getSidePropCard(max: boolean): Card | null {
     if (this.公开) return null; // 没啥好清理的了，
-    const 同色万能牌 = cards.find(
-      (i) => i.isWhite == this.isWhite && i.value == "-"
-    );
+    const 同色万能牌 = this.isWhite ? Card.白色万能牌 : Card.黑色万能牌;
     if (this.概率集合.has(同色万能牌)) return null;
     return Array.from(this.概率集合)
       .filter((a) => a.value !== "-")

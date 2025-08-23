@@ -1,4 +1,4 @@
-import { type Card, cards, 手牌 } from "./card";
+import { Card, 手牌 } from "./card";
 import type { Player } from "./player";
 import random from "./random";
 import { shuffle } from "./utils";
@@ -20,7 +20,7 @@ export class 达芬奇密码 {
   }
 
   发牌() {
-    const randomCard = shuffle([...cards]);
+    const randomCard = shuffle([...Card.全部牌组]);
     // 26张牌
     // 2个人：每人 12 张牌，盖 2 个
     // 3个人：每人 8 张牌，盖 2 个
@@ -42,7 +42,12 @@ export class 达芬奇密码 {
     // 如果游戏已结束，则直接返回
     if (this.isEnd) return;
     this.turn++;
-    console.log("♻️ 现在是第", this.turn, "回合");
+    console.log(
+      "🔄 现在是第",
+      this.turn,
+      "回合",
+      `${this.当前行动玩家.name} -> ${this.当前被指控玩家.name}`
+    );
     // 当前行动玩家对当前被指控玩家进行指控
     const 指控牌 = this.当前行动玩家.决策指控(this.当前被指控玩家);
     // 检查指控是否正确
@@ -68,7 +73,7 @@ export class 达芬奇密码 {
       console.log(
         `游戏结束! 获胜者是${
           this.players.find((i) => i.存活).name
-        }。 所有玩家在 ${this.turn} 次 中猜中 ${this.rightCount} 次`
+        }。所有玩家的正确率是 ${this.rightCount} / ${this.turn} `
       );
       console.log("复盘数据序列", random.历史随机值);
 
