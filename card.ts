@@ -1,3 +1,5 @@
+import Random from "./random";
+
 export class Card {
   isWhite: boolean;
   value: string;
@@ -14,7 +16,7 @@ export class Card {
       .filter((card) => card.value !== "-")
       .sort((a, b) => Number(a.value) - Number(b.value));
     万能牌.forEach((card) => {
-      const 随机位置 = Math.floor(Math.random() * (按顺序的牌.length + 1));
+      const 随机位置 = Random.nextInt(0, 按顺序的牌.length);
       // 把万能卡插到随机位置
       按顺序的牌.splice(随机位置, 0, card);
     });
@@ -69,13 +71,24 @@ export class 概率手牌 {
   概率集合: Set<Card>;
   已知内容: Card | null;
   isWhite: boolean;
-  constructor(位置: number) {
+  dd: any;
+  constructor(位置: number, dd) {
+    this.dd = dd;
     this.位置 = 位置;
     this.概率集合 = new Set<Card>(cards);
   }
-  排除可能性(牌: Card) {
+  debug = cards.find((i) => i.isWhite && i.value == "3");
+
+  排除可能性(牌: Card, reason: string) {
     if (this.公开) return 0; // 保留公开时的可能性
     this.概率集合.delete(牌);
+    if (reason.startsWith("a"))
+      console.info(
+        `${this.dd.me} 排除了 ${this.dd.name} 第${
+          this.位置
+        }张牌是${牌.toString()} 的可能性，因为 ${reason}`
+      );
+    if (this.概率集合.size == 0) console.error("这张牌的概率变成0了！");
     return this.概率集合.size;
   }
   被公开(牌: Card) {
@@ -86,5 +99,16 @@ export class 概率手牌 {
   get 可能性() {
     if (this.公开) return 1;
     return this.概率集合.size;
+  }
+  // 获取当前概率集的边界信息
+  getSidePropCard(max: boolean): Card | null {
+    if (this.公开) return null; // 没啥好清理的了，
+    const 同色万能牌 = cards.find(
+      (i) => i.isWhite == this.isWhite && i.value == "-"
+    );
+    if (this.概率集合.has(同色万能牌)) return null;
+    return Array.from(this.概率集合)
+      .filter((a) => a.value !== "-")
+      .sort((a, b) => (Number(a.value) - Number(b.value)) * (max ? -1 : 1))[0];
   }
 }

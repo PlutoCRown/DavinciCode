@@ -1,5 +1,6 @@
 import { type Card, cards, 手牌 } from "./card";
 import type { Player } from "./player";
+import random from "./random";
 import { shuffle } from "./utils";
 
 type AcceptPlayer = [Player, Player, Player?, Player?];
@@ -68,6 +69,7 @@ export class 达芬奇密码 {
           this.players.find((i) => i.存活).name
         }。 所有玩家在 ${this.turn} 次 中猜中 ${this.rightCount} 次`
       );
+      console.log("复盘数据序列", random.历史随机值);
 
       this.isEnd = true;
     } else {
@@ -83,7 +85,6 @@ export class 达芬奇密码 {
       this.nextIndex = (this.currentIndex + 1) % this.players.length;
       // 确保下一个行动玩家是存活的
       while (!this.players[this.nextIndex].存活) {
-        console.log("跳过淘汰的玩家", this.nextIndex);
         this.nextIndex = (this.nextIndex + 1) % this.players.length;
       }
     }

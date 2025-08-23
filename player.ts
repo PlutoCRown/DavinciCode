@@ -1,5 +1,6 @@
 import { Card, cards, 手牌, 概率手牌 } from "./card";
 import { 分配卡数量 } from "./game";
+import Random from "./random";
 
 let globalIndex = 0;
 export class Player {
@@ -30,7 +31,8 @@ export class Player {
 
   开局(players: Player[]) {
     players.map((player) => {
-      const 对家 = new Partner(player, 分配卡数量 / players.length);
+      if (player.id == this.id) return;
+      const 对家 = new Partner(player, 分配卡数量 / players.length, this.name);
       this.其他对家.set(player.id, 对家);
       对家.排除策略_看牌背颜色(player.看牌背());
       对家.排除策略_自己持有牌(this.我的手牌);
@@ -40,12 +42,14 @@ export class Player {
 
   决策指控(下家: Player) {
     const 猜测对象 = this.其他对家.get(下家.id)!;
+    // TODO: 现在先对下家刷数据即可，后续可以应该每回合对每家刷，因为把某个数据刷少了也能同步猜出其他家的牌
+    猜测对象.排除策略_框定大小范围();
     const 牌 = 猜测对象.最可能;
     console.log(`${this.name} 正在行动，他认为 ${下家.name} 的可能性如下: `);
     猜测对象.在我想象中的牌.forEach((c) => {
       const a = [...c.概率集合];
       console.log(
-        `第${c.位置}张 ${a[0]?.isWhite ? "白" : "黑"}牌 可能是: ${
+        `第${c.位置}张 ${c.isWhite ? "白" : "黑"}牌 可能是: ${
           c.公开 ? "已经公开了" : a.map((i) => i.toString().slice(1)).join(", ")
         }`
       );
@@ -53,7 +57,7 @@ export class Player {
     // FIXME: ai部分
     // 这里还要进行决策选哪张，不能随机选
     const result = new 手牌(
-      [...牌.概率集合][Math.floor(Math.random() * 牌.概率集合.size)],
+      [...牌.概率集合][Random.nextInt(0, 牌.概率集合.size)],
       牌.位置
     );
     if (牌.概率集合.size <= 1) {
@@ -89,10 +93,13 @@ export class Player {
     公开人.在我想象中的牌
       .find((概率手牌) => 概率手牌.位置 === 公开牌.位置)
       .被公开(公开牌.内容);
+
+    // console.log(`${this.name}在检查${玩家.name}的顺序性${公开牌}`);
+
     公开人.排除策略_顺序性(公开牌);
     // 所有人都不可能持有这张牌了
     this.其他对家.forEach((每个人) => {
-      每个人.排除策略_公开牌(公开牌);
+      每个人.排除策略_此牌已被其他人公开(公开牌);
     });
   }
   toString() {
@@ -106,22 +113,25 @@ export class Player {
 }
 
 // 对家，猜测玩家
-class Partner extends Player {
+class Partner {
+  本体: Player;
+  主视角: string;
+
   在我想象中的牌: 概率手牌[] = [];
-  constructor(player: Player, 手牌数量: number) {
-    super(player.name);
-    this.id = player.id;
+  constructor(player: Player, 手牌数量: number, me) {
+    this.本体 = player;
+    this.主视角 = me;
     this.在我想象中的牌 = new Array(手牌数量)
       .fill(0)
-      .map((_, index) => new 概率手牌(index));
+      .map((_, index) => new 概率手牌(index, { name: this.本体.name, me }));
   }
 
   排除策略_自己持有牌(我的牌: 手牌[]) {
-    我的牌.forEach((牌) =>
+    我的牌.forEach((牌) => {
       this.在我想象中的牌.forEach((每张牌) => {
-        每张牌.排除可能性(牌.内容);
-      })
-    );
+        每张牌.排除可能性(牌.内容, "排除策略_自己持有牌");
+      });
+    });
   }
   排除策略_看牌背颜色(牌背: { isWhite: boolean; index: number }[]) {
     this.在我想象中的牌.forEach((每张牌) => {
@@ -131,30 +141,47 @@ class Partner extends Player {
       // 过滤这种颜色的牌
       cards
         .filter((c) => c.isWhite != 看到的牌背.isWhite)
-        .forEach((c) => 每张牌.排除可能性(c));
+        .forEach((c) => 每张牌.排除可能性(c, "排除策略_看牌背颜色"));
     });
   }
-  排除策略_公开牌(公开牌: 手牌) {
-    this.在我想象中的牌.forEach((每张牌) => 每张牌.排除可能性(公开牌.内容));
-  }
-  排除策略_顺序性(公开牌: 手牌) {
+  排除策略_此牌已被其他人公开(公开牌: 手牌) {
     this.在我想象中的牌.forEach((每张牌) => {
+      每张牌.排除可能性(公开牌.内容, "排除策略_公开牌");
+    });
+  }
+
+  排除策略_顺序性(已知移除牌: 手牌) {
+    // 例如手牌存在以下可能性，那么将会移除
+    // 1 2 3 4 * * * * * ...
+    // 1 2 3 4 * * * * * ...
+    //        (5)        ...
+    // * * * * * 6 7 8 9 ...
+    // * * * * * 6 7 8 9 ...
+    // * * * * * 6 7 8 9 ...
+    if (已知移除牌.内容.value == "-") return;
+    this.在我想象中的牌.forEach((每张牌, 位置) => {
       const toRemove: Card[] = [];
-      if (每张牌.位置 < 公开牌.位置) {
+      if (每张牌.位置 < 已知移除牌.位置) {
         // 对于每张左边的牌
         每张牌.概率集合.forEach((牌) => {
           // 比公开牌还大  的猜测移除
-          Card.左比右大(牌, 公开牌.内容) && toRemove.push(牌);
+          Card.左比右大(牌, 已知移除牌.内容) && toRemove.push(牌);
         });
-      } else if (每张牌.位置 > 公开牌.位置) {
+      } else if (每张牌.位置 > 已知移除牌.位置) {
         // 对于每张右边的牌
         const toRemove = [];
         每张牌.概率集合.forEach((牌) => {
           // 比公开牌还小 的猜测移除
-          Card.左比右小(牌, 公开牌.内容) && toRemove.push(牌);
+          Card.左比右小(牌, 已知移除牌.内容) && toRemove.push(牌);
         });
       }
-      toRemove.forEach((牌) => 每张牌.排除可能性(牌));
+      toRemove.forEach((牌) =>
+        每张牌.排除可能性(
+          牌,
+          "a顺序性" +
+            `, 他第${已知移除牌.位置}张牌都是${已知移除牌.内容}，那第${位置}张牌不可能是${牌}`
+        )
+      );
     });
   }
   排除策略_位置本身() {
@@ -178,12 +205,16 @@ class Partner extends Player {
     for (let i = 2; i < 白色牌.length; i++) {
       存在的白色牌
         .slice(0, i - 1)
-        .forEach((这个可能) => 白色牌[i].排除可能性(这个可能));
+        .forEach((这个可能) =>
+          白色牌[i].排除可能性(这个可能, "排除策略_位置本身")
+        );
     }
     for (let i = 2; i < 黑色牌.length; i++) {
       存在的黑色牌
         .slice(0, i - 1)
-        .forEach((这个可能) => 黑色牌[i].排除可能性(这个可能));
+        .forEach((这个可能) =>
+          黑色牌[i].排除可能性(这个可能, "排除策略_位置本身")
+        );
     }
     // 负向排除
     let iter = 0;
@@ -191,15 +222,68 @@ class Partner extends Player {
       iter++;
       存在的白色牌
         .slice(存在的白色牌.length - iter, 存在的白色牌.length)
-        .forEach((这个可能) => 白色牌[i].排除可能性(这个可能));
+        .forEach((这个可能) =>
+          白色牌[i].排除可能性(这个可能, "排除策略_位置本身")
+        );
     }
     iter = 0;
     for (let i = 黑色牌.length - 3; i >= 0; i--) {
       iter++;
       存在的黑色牌
         .slice(存在的黑色牌.length - iter, 存在的黑色牌.length)
-        .forEach((这个可能) => 黑色牌[i].排除可能性(这个可能));
+        .forEach((这个可能) =>
+          黑色牌[i].排除可能性(这个可能, "排除策略_位置本身")
+        );
     }
+  }
+
+  排除策略_框定大小范围() {
+    /**
+    | 例如 刚排除了最后一张牌是11，那么他前面的所有牌都失去了11的可能性
+    | 第 n 张牌排除可能性后，如范围发生缩小（例如原本可能性是347， 排除了3或者7），那么需要广播该位置
+    | 例如手牌存在以下可能性
+    | 1 2 3 4 5 6       ...
+    | 1 2 3 4 5 6       ...
+    |     * 4     7     ...
+    |       * 5 6 7 8 9 ...
+    |       * 5 6 7 8 9 ...
+    |       * 5 6 7 8 9 ...
+    |       * 5 6 7 8 9 ...
+    | 移除第n牌3可能性的时候，也要移除n+牌的4可能性
+    | 1 2 3 * * *       ...  
+    | 1 2 3 * * *       ...
+    |     3 4     *     ...
+    |       4 5 6 7 8 9 ...
+    |       4 5 6 7 8 9 ...
+    |       4 5 6 7 8 9 ...
+    |       4 5 6 7 8 9 ...
+    | 移除第n牌7可能性的时候，也要移除n-牌的4 5 6可能性
+    */
+    this.在我想象中的牌.forEach((这张牌, 位置) => {
+      const 最小的可能 = 这张牌.getSidePropCard(false);
+      const 最大的可能 = 这张牌.getSidePropCard(true);
+      this.在我想象中的牌.forEach((其他牌, 其他牌位置) => {
+        if (其他牌位置 < 位置 && 最大的可能) {
+          const a = cards.filter((i) => Card.左比右大(i, 最大的可能));
+          a.forEach((i) =>
+            其他牌.排除可能性(
+              i,
+              "后面的牌最大的情况下都比这个值小，" +
+                `第${位置}个最大${最大的可能}了，这张肯定不可能是${a}`
+            )
+          );
+        } else if (其他牌位置 > 位置 && 最小的可能) {
+          const a = cards.filter((i) => Card.左比右小(i, 最小的可能));
+          a.forEach((i) =>
+            其他牌.排除可能性(
+              i,
+              "前面的牌最小的情况都比这个值大 " +
+                `第${位置}个最小都是${最小的可能}了，这张肯定不可能是${a}`
+            )
+          );
+        }
+      });
+    });
   }
   // 未实现啊啊啊啊啊啊
   排除策略_累计未公开() {
